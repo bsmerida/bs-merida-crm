@@ -141,29 +141,53 @@ describe("sincronizarProppit", () => {
     expect(propiedadAAd.mock.calls[0][2]).toBeUndefined();
   });
 
-  it("corta el lote cuando se acaba el presupuesto de tiempo y dice desde dónde seguir", async () => {
+  it("corta el lote cuando se acaba el presupuesto de tiempo y dice desde qué id seguir", async () => {
     crearListing.mockResolvedValue({ id: "ok" });
     const db = createFakeDb({ properties: [prop({ id: "p1" }), prop({ id: "p2" })] });
     const { sincronizarProppit } = await import("@/lib/proppit-sync");
 
     const res = await sincronizarProppit(db as any, { presupuestoMs: -1 });
 
-    expect(res.siguiente).toBe(0);
+    expect(res.siguiente).toBe("p1");
     expect(res.creados).toBe(0);
     expect(crearListing).not.toHaveBeenCalled();
   });
 
-  it("desde retoma en el índice indicado, sin repetir lo ya procesado", async () => {
+  it("desde retoma en el id indicado, sin repetir lo ya procesado", async () => {
     crearListing.mockResolvedValue({ id: "ok" });
     const db = createFakeDb({ properties: [prop({ id: "p1" }), prop({ id: "p2" })] });
     const { sincronizarProppit } = await import("@/lib/proppit-sync");
 
-    const res = await sincronizarProppit(db as any, { desde: 1 });
+    const res = await sincronizarProppit(db as any, { desde: "p2" });
 
     expect(res.creados).toBe(1);
     expect(crearListing).toHaveBeenCalledTimes(1);
     expect(crearListing).toHaveBeenCalledWith({ referenceId: "p2" });
     expect(res.siguiente).toBeNull();
+  });
+
+  it("si falla el guardado en la BD tras crear en Proppit, se reporta como error aunque Proppit sí lo haya creado", async () => {
+    crearListing.mockResolvedValue({ id: "proppit-999" });
+    const dbConFallo = createFakeDb({ properties: [prop()] });
+    const fromOriginal = dbConFallo.from;
+    dbConFallo.from = ((tabla: string) => {
+      const q = fromOriginal(tabla);
+      if (tabla === "properties") {
+        const updateOriginal = q.update;
+        q.update = (payload: unknown) => {
+          const r = updateOriginal(payload);
+          r.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { message: "RLS denegó el update" } }).then(ok);
+          return r;
+        };
+      }
+      return q;
+    }) as any;
+
+    const { sincronizarProppit } = await import("@/lib/proppit-sync");
+    const res = await sincronizarProppit(dbConFallo as any);
+
+    expect(res.creados).toBe(1); // Proppit sí lo creó
+    expect(res.errores).toEqual([{ id: "p1", mensaje: expect.stringContaining("no se pudo guardar en la base de datos") }]);
   });
 
   it("no toca propiedades que nunca se marcaron para Proppit", async () => {

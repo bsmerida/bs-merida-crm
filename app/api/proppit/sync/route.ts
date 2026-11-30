@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
   // Si el inventario marcado para Proppit no alcanza a procesarse en una
   // sola llamada (límite de 300s de Vercel), `siguiente` dice desde dónde
   // seguir: quien llama repite el POST con ese `desde` hasta que sale null.
-  const { desde } = await req.json().catch(() => ({ desde: 0 }));
+  const { desde } = await req.json().catch(() => ({ desde: undefined }));
 
   const supabase = createClient();
   try {

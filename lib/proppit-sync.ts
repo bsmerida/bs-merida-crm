@@ -47,21 +47,37 @@ async function leerPropiedades(db: SupabaseClient) {
   }
 }
 
-// Con RETARDO_MS entre cada llamada, una corrida de ~270 propiedades ya
-// toca el límite de 300s de Vercel. En vez de rediseñar esto como una cola
-// en segundo plano, se parte en lotes con presupuesto de tiempo: cuando se
+// Guarda proppit_listing_id/proppit_synced_at después de una llamada que ya
+// tuvo éxito en Proppit. Supabase no tira excepción si el update falla (RLS,
+// red, etc.) — sin revisar `error` a mano, una propiedad recién creada en
+// Proppit se queda con proppit_listing_id en null y la próxima corrida la
+// vuelve a crear, duplicando el anuncio. Por eso esto SIEMPRE se reporta
+// como error aunque la llamada a Proppit haya salido bien.
+async function guardar(db: SupabaseClient, id: string, cambios: Record<string, unknown>, errores: { id: string; mensaje: string }[]) {
+  const { error } = await db.from("properties").update({ ...cambios, proppit_synced_at: new Date().toISOString() }).eq("id", id);
+  if (error) errores.push({ id, mensaje: `Proppit se actualizó bien, pero no se pudo guardar en la base de datos: ${error.message}` });
+}
+
+// Con RETARDO_MS entre cada llamada, una corrida de ~270 propiedades ya toca
+// el límite de 300s de Vercel. En vez de rediseñar esto como una cola en
+// segundo plano, se parte en lotes con presupuesto de tiempo: cuando se
 // acaba, se corta a media lista y avisa en `siguiente` desde dónde seguir.
 // Quien llama (la ruta/el botón) repite la llamada con ese `desde` hasta que
 // `siguiente` sale null — igual que "siguiente página" de una API paginada.
-type Opciones = { desde?: number; presupuestoMs?: number };
+// `desde`/`siguiente` son el id de la propiedad, no un índice: cada llamada
+// vuelve a leer y filtrar la lista desde la base de datos, y un índice
+// numérico apuntaría a otra propiedad si algo cambió entre lote y lote
+// (una nueva marcada, otra despublicada). El id de por sí ya trae el orden
+// correcto porque `leerPropiedades` pagina con `.order("id")`.
+type Opciones = { desde?: string; presupuestoMs?: number };
 
 export async function sincronizarProppit(db: SupabaseClient, opciones: Opciones = {}) {
-  const { desde = 0, presupuestoMs = 250_000 } = opciones;
+  const { desde, presupuestoMs = 250_000 } = opciones;
   const empezo = Date.now();
 
   // Candidatas a publicarse + las que ya estaban en Proppit y hay que revisar si retirar.
   const todas = await leerPropiedades(db);
-  const props = todas.filter((p: any) => p.publicar_proppit || p.proppit_listing_id);
+  const props = todas.filter((p: any) => (p.publicar_proppit || p.proppit_listing_id) && (!desde || p.id >= desde));
   // Sin candidatas, ni vale la pena pedir el catálogo de amenidades.
   const mapaAmenidades = props.length ? await amenidadesPorTipo() : new Map<string, Set<string>>();
 
@@ -69,15 +85,14 @@ export async function sincronizarProppit(db: SupabaseClient, opciones: Opciones 
     creados: 0, actualizados: 0, eliminados: 0,
     omitidos: [] as { id: string; motivo: string }[],
     errores: [] as { id: string; mensaje: string }[],
-    siguiente: null as number | null,
+    siguiente: null as string | null,
   };
 
-  for (let i = desde; i < props.length; i++) {
+  for (const p of props as any[]) {
     if (Date.now() - empezo > presupuestoMs) {
-      resultado.siguiente = i;
+      resultado.siguiente = p.id;
       break;
     }
-    const p = props[i] as any;
     const activa = p.publicar_proppit && p.is_published && !["Vendida", "Rentada", "Pausada"].includes(p.status);
     // Solo se frena cuando sí se llamó a la API de Proppit (crear/actualizar/
     // borrar), sea que haya salido bien o mal — si no, el retardo no cuenta
@@ -88,7 +103,7 @@ export async function sincronizarProppit(db: SupabaseClient, opciones: Opciones 
         if (p.proppit_listing_id) {
           llamoApi = true;
           await eliminarListing(p.proppit_listing_id);
-          await db.from("properties").update({ proppit_listing_id: null, proppit_synced_at: new Date().toISOString() }).eq("id", p.id);
+          await guardar(db, p.id, { proppit_listing_id: null }, resultado.errores);
           resultado.eliminados++;
         }
         continue;
@@ -109,11 +124,11 @@ export async function sincronizarProppit(db: SupabaseClient, opciones: Opciones 
       llamoApi = true;
       if (p.proppit_listing_id) {
         await actualizarListing(p.proppit_listing_id, ad);
-        await db.from("properties").update({ proppit_synced_at: new Date().toISOString() }).eq("id", p.id);
+        await guardar(db, p.id, {}, resultado.errores);
         resultado.actualizados++;
       } else {
         const creado: any = await crearListing(ad);
-        await db.from("properties").update({ proppit_listing_id: creado.id, proppit_synced_at: new Date().toISOString() }).eq("id", p.id);
+        await guardar(db, p.id, { proppit_listing_id: creado.id }, resultado.errores);
         resultado.creados++;
       }
     } catch (e: any) {

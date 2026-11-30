@@ -75,6 +75,13 @@ export const actualizarPublisher = (id: string, datos: Omit<DatosPublisher, "id"
 export const obtenerPublisher = (id: string) =>
   llamar(TOKEN_BASE, `/proppit/${PAIS}/publishers/${encodeURIComponent(id)}`, { method: "GET" });
 
+// Catálogo real de Proppit (amenidades/nearbyLocations/rules permitidos por
+// tipo de propiedad). Se usa para filtrar las amenidades antes de mandarlas:
+// mandar una que Proppit no reconoce para ese tipo rechaza el anuncio
+// completo, así que es más seguro no adivinar la lista permitida.
+export const obtenerTiposPropiedad = (): Promise<{ id: string; amenities?: string[] }[]> =>
+  llamar(TOKEN_BASE, `/proppit/${PAIS}/property-types`, { method: "GET" });
+
 // ── Listings (anuncios) ──
 export const crearListing = (ad: Record<string, unknown>) =>
   llamar(LISTINGS_BASE, "/proppit/listings", { method: "POST", body: JSON.stringify(ad) });
@@ -91,9 +98,51 @@ type Propiedad = {
   price: number | string | null; currency: string | null; address: string | null; zone: string | null;
   city: string | null; state: string | null; lat: number | null; lng: number | null;
   bedrooms: number | null; bathrooms: number | null; m2_construction: number | null; m2_land: number | null;
-  parking: number | null; development: string | null;
+  parking: number | null; development: string | null; amenities: string[] | null;
 };
 type Foto = { url: string };
+
+const normalizar = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
+
+// Traducciones de términos comunes en bienes raíces en México. Es una
+// apuesta razonable a partir de texto libre (`properties.amenities` tiene
+// ~1500 variantes distintas, muchas frases de marketing) — NO es la lista
+// oficial de Proppit. Lo que decide si una amenidad se manda es que además
+// esté en la lista real de `/property-types` para ese tipo de propiedad
+// (ver `propiedadAAd`); una traducción de más aquí simplemente no se manda.
+const TRADUCCION_AMENIDADES: Record<string, string> = {
+  "aire acondicionado": "air conditioning",
+  "alberca": "swimming pool",
+  "piscina": "swimming pool",
+  "gimnasio": "gym",
+  "jardin": "garden",
+  "terraza": "terrace",
+  "balcon": "balcony",
+  "elevador": "elevator",
+  "ascensor": "elevator",
+  "seguridad": "security",
+  "vigilancia": "security",
+  "estacionamiento": "parking",
+  "amueblado": "furnished",
+  "calefaccion": "heating",
+  "chimenea": "fireplace",
+  "paneles solares": "solar panels",
+  "mascotas": "pet friendly",
+  "casa club": "clubhouse",
+  "roof garden": "roof garden",
+  "cuarto de servicio": "maid's room",
+};
+
+export function traducirAmenidades(amenidades: string[] | null | undefined): string[] {
+  const encontradas = new Set<string>();
+  for (const texto of amenidades || []) {
+    const norm = normalizar(texto);
+    for (const [es, en] of Object.entries(TRADUCCION_AMENIDADES)) {
+      if (norm.includes(es)) encontradas.add(en);
+    }
+  }
+  return [...encontradas];
+}
 
 // null = se puede mandar a Proppit. Si no, el motivo por el que se omite
 // (campo requerido por Proppit que a esta propiedad le falta).
@@ -111,8 +160,11 @@ export function propiedadIncompleta(p: Propiedad): string | null {
   return null;
 }
 
-export function propiedadAAd(p: Propiedad, fotos: Foto[]): Record<string, unknown> {
+export function propiedadAAd(p: Propiedad, fotos: Foto[], amenidadesPermitidas?: Set<string>): Record<string, unknown> {
   const tipo = TIPOS_PROPPIT[p.type];
+  const amenidades = amenidadesPermitidas
+    ? traducirAmenidades(p.amenities).filter(a => amenidadesPermitidas.has(a))
+    : [];
   const conCoordenadas = Boolean(p.lat && p.lng);
   const direccion = [p.address, p.zone, p.city || "Mérida", p.state || "Yucatán"].filter(Boolean).join(", ");
 
@@ -153,6 +205,7 @@ export function propiedadAAd(p: Propiedad, fotos: Foto[]): Record<string, unknow
     title: { locale: "es-MX", text: p.title },
     description: { locale: "es-MX", text: p.description || p.title },
     ...(fotos.length ? { multimedia: { pictures: fotos.map(f => ({ url: f.url })) } } : {}),
+    ...(amenidades.length ? { amenities: amenidades } : {}),
     ...(p.bedrooms != null ? { bedrooms: Number(p.bedrooms) } : {}),
     ...(banosCompletos != null ? { bathrooms: banosCompletos, halfBathrooms: medioBano } : {}),
     ...(p.parking != null ? { parkingSpaces: Number(p.parking) } : {}),

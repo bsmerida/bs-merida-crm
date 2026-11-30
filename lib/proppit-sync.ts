@@ -4,14 +4,31 @@
 // Proppit asigna en properties.proppit_listing_id para poder actualizar o
 // borrar sin volver a crear.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { propiedadAAd, propiedadIncompleta, crearListing, actualizarListing, eliminarListing } from "@/lib/proppit";
+import {
+  propiedadAAd, propiedadIncompleta, crearListing, actualizarListing, eliminarListing,
+  obtenerTiposPropiedad, TIPOS_PROPPIT,
+} from "@/lib/proppit";
 
 // Límite de Proppit: ~60 escrituras/minuto para TODA la integración.
 const RETARDO_MS = 1100;
 const COLUMNS = `id, title, description, type, operation, price, currency, address, zone, city, state,
-  lat, lng, bedrooms, bathrooms, m2_construction, m2_land, parking, development,
+  lat, lng, bedrooms, bathrooms, m2_construction, m2_land, parking, development, amenities,
   is_published, status, publicar_proppit, proppit_listing_id,
   images:property_images(url, is_cover, position)`;
+
+// Catálogo real de amenidades permitidas por tipo de propiedad. Si no se
+// puede traer (sin credenciales, API caída) se sigue sincronizando todo lo
+// demás sin amenidades, en vez de tronar la corrida completa por esto.
+async function amenidadesPorTipo(): Promise<Map<string, Set<string>>> {
+  const mapa = new Map<string, Set<string>>();
+  try {
+    const tipos = await obtenerTiposPropiedad();
+    for (const t of tipos) mapa.set(t.id, new Set(t.amenities || []));
+  } catch (e: any) {
+    console.error("[proppit-sync] no se pudo traer /property-types, se omiten amenidades:", e.message);
+  }
+  return mapa;
+}
 
 // process.env.VITEST: Vitest lo pone solo; sin esto cada prueba tarda de más
 // esperando el límite de envíos por minuto de Proppit, que no aplica aquí.
@@ -23,6 +40,7 @@ export async function sincronizarProppit(db: SupabaseClient) {
   const { data: todas, error } = await db.from("properties").select(COLUMNS);
   if (error) throw new Error(error.message);
   const props = (todas || []).filter((p: any) => p.publicar_proppit || p.proppit_listing_id);
+  const mapaAmenidades = await amenidadesPorTipo();
 
   const resultado = {
     creados: 0, actualizados: 0, eliminados: 0,
@@ -50,7 +68,7 @@ export async function sincronizarProppit(db: SupabaseClient) {
       }
 
       const fotos = [...(p.images || [])].sort((a: any, b: any) => (b.is_cover ? 1 : 0) - (a.is_cover ? 1 : 0) || a.position - b.position);
-      const ad = propiedadAAd(p, fotos);
+      const ad = propiedadAAd(p, fotos, mapaAmenidades.get(TIPOS_PROPPIT[p.type]));
 
       if (p.proppit_listing_id) {
         await actualizarListing(p.proppit_listing_id, ad);

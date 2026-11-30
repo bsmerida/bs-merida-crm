@@ -5,19 +5,24 @@ const crearListing = vi.fn();
 const actualizarListing = vi.fn();
 const eliminarListing = vi.fn();
 const propiedadIncompleta = vi.fn(() => null as string | null);
-const propiedadAAd = vi.fn((p: any) => ({ referenceId: p.id }));
+const propiedadAAd = vi.fn((p: any, _fotos?: any, _amenidadesPermitidas?: Set<string>) => ({ referenceId: p.id }));
+const obtenerTiposPropiedad = vi.fn(async () => [] as { id: string; amenities?: string[] }[]);
 
-vi.mock("@/lib/proppit", () => ({ crearListing, actualizarListing, eliminarListing, propiedadIncompleta, propiedadAAd }));
+vi.mock("@/lib/proppit", () => ({
+  crearListing, actualizarListing, eliminarListing, propiedadIncompleta, propiedadAAd, obtenerTiposPropiedad,
+  TIPOS_PROPPIT: { Casa: "house", Departamento: "apartment" },
+}));
 
 const prop = (over: Record<string, unknown> = {}) => ({
-  id: "p1", publicar_proppit: true, is_published: true, status: "Disponible", proppit_listing_id: null, images: [],
+  id: "p1", type: "Casa", publicar_proppit: true, is_published: true, status: "Disponible", proppit_listing_id: null, images: [],
   ...over,
 });
 
 beforeEach(() => {
   vi.clearAllMocks();
   propiedadIncompleta.mockReturnValue(null);
-  propiedadAAd.mockImplementation((p: any) => ({ referenceId: p.id }));
+  propiedadAAd.mockImplementation((p: any, _fotos?: any, _amenidadesPermitidas?: Set<string>) => ({ referenceId: p.id }));
+  obtenerTiposPropiedad.mockResolvedValue([]);
 });
 
 describe("sincronizarProppit", () => {
@@ -87,6 +92,30 @@ describe("sincronizarProppit", () => {
 
     expect(res.errores).toEqual([{ id: "p1", mensaje: "Could not geolocate ad" }]);
     expect(res.creados).toBe(1);
+  });
+
+  it("pasa a propiedadAAd la lista real de amenidades permitidas para el tipo de la propiedad", async () => {
+    crearListing.mockResolvedValue({ id: "x" });
+    obtenerTiposPropiedad.mockResolvedValue([{ id: "house", amenities: ["gym", "swimming pool"] }, { id: "apartment", amenities: ["gym"] }]);
+    const db = createFakeDb({ properties: [prop({ type: "Casa" })] });
+    const { sincronizarProppit } = await import("@/lib/proppit-sync");
+
+    await sincronizarProppit(db as any);
+
+    const permitidas = propiedadAAd.mock.calls[0][2] as Set<string>;
+    expect([...permitidas].sort()).toEqual(["gym", "swimming pool"]);
+  });
+
+  it("si no se puede traer /property-types, sigue sincronizando sin amenidades", async () => {
+    crearListing.mockResolvedValue({ id: "x" });
+    obtenerTiposPropiedad.mockRejectedValue(new Error("sin credenciales"));
+    const db = createFakeDb({ properties: [prop()] });
+    const { sincronizarProppit } = await import("@/lib/proppit-sync");
+
+    const res = await sincronizarProppit(db as any);
+
+    expect(res.creados).toBe(1);
+    expect(propiedadAAd.mock.calls[0][2]).toBeUndefined();
   });
 
   it("no toca propiedades que nunca se marcaron para Proppit", async () => {

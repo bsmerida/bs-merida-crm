@@ -6,7 +6,7 @@ const base = {
   type: "Casa", operation: "Venta", price: 3_000_000, currency: "MXN",
   address: "Calle 41 330", zone: "García Ginerés", city: "Mérida", state: "Yucatán",
   lat: 20.97, lng: -89.62, bedrooms: 3, bathrooms: 2.5, m2_construction: 200, m2_land: 300,
-  parking: 2, development: null,
+  parking: 2, development: null, amenities: ["Aire acondicionado central Lennox", "Alberca", "Gimnasio equipado"],
 };
 
 // lib/proppit.ts cachea el token en una variable de módulo: cada test parte
@@ -101,6 +101,38 @@ describe("propiedadAAd", () => {
     const ad = proppit.propiedadAAd(base as any, [{ url: "https://x/a.jpg" }]) as any;
     expect(ad.multimedia.pictures).toEqual([{ url: "https://x/a.jpg" }]);
   });
+
+  it("sin la lista de amenidades permitidas, no manda ninguna", () => {
+    const ad = proppit.propiedadAAd(base as any, []) as any;
+    expect(ad).not.toHaveProperty("amenities");
+  });
+
+  it("solo manda las amenidades traducidas que están en la lista real de Proppit", () => {
+    const permitidas = new Set(["swimming pool", "gym"]); // sin "air conditioning"
+    const ad = proppit.propiedadAAd(base as any, [], permitidas) as any;
+    expect(ad.amenities.sort()).toEqual(["gym", "swimming pool"]);
+  });
+
+  it("si ninguna traducción está permitida, no manda el campo", () => {
+    const ad = proppit.propiedadAAd(base as any, [], new Set(["parking"])) as any;
+    expect(ad).not.toHaveProperty("amenities");
+  });
+});
+
+describe("traducirAmenidades", () => {
+  it("reconoce términos conocidos dentro de frases largas", () => {
+    expect(proppit.traducirAmenidades(["Aire acondicionado central Lennox", "2 albercas"]).sort())
+      .toEqual(["air conditioning", "swimming pool"]);
+  });
+
+  it("ignora frases de marketing que no coinciden con nada conocido", () => {
+    expect(proppit.traducirAmenidades(["48 meses sin intereses", "A 150 m del mar"])).toEqual([]);
+  });
+
+  it("no truena con null/undefined", () => {
+    expect(proppit.traducirAmenidades(null)).toEqual([]);
+    expect(proppit.traducirAmenidades(undefined)).toEqual([]);
+  });
 });
 
 describe("cliente Proppit", () => {
@@ -126,6 +158,16 @@ describe("cliente Proppit", () => {
 
     await proppit.crearPublisher({ id: "duclaud", name: "Duclaud", email: "a@a.com", phone: "999" });
     expect(fetchSpy.mock.calls[1][0]).toBe("https://real-time.proppit.com/api/v2/proppit/MX/publishers");
+  });
+
+  it("obtenerTiposPropiedad pega a /proppit/MX/property-types", async () => {
+    const fetchSpy = vi.fn().mockResolvedValueOnce(tokenOk)
+      .mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify([{ id: "house", amenities: ["gym"] }]) });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const tipos = await proppit.obtenerTiposPropiedad();
+    expect(fetchSpy.mock.calls[1][0]).toBe("https://real-time.proppit.com/api/v2/proppit/MX/property-types");
+    expect(tipos).toEqual([{ id: "house", amenities: ["gym"] }]);
   });
 
   it("un error de Proppit incluye el status y el cuerpo", async () => {

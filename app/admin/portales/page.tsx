@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/server";
 import { Icon } from "@/components/Icon";
 import { CopyableUrl } from "@/components/CopyableUrl";
+import { ProppitSync } from "@/components/ProppitSync";
 import { PORTALES as FEEDS } from "@/lib/portales";
 
 const PORTALES = [
@@ -108,6 +109,8 @@ export default async function PortalesAdminPage() {
         </h1>
         <p className="text-[#6b7385] text-[15px] mt-1">Publicación automática en portales inmobiliarios</p>
       </div>
+
+      <ProppitSync configurado={Boolean(process.env.PROPPIT_USER && process.env.PROPPIT_PASSWORD && process.env.PROPPIT_PUBLISHER_ID)} />
 
       {/* Estado por portal */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

@@ -17,11 +17,15 @@ export function createFakeDb(tables: Record<string, Row[]> = {}) {
     let op = "select";
     let payload: unknown;
     let options: any;
+    let rango: [number, number] | null = null;
     const likeToRegex = (pattern: string) =>
       new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*")}$`, "i");
-    const rows = () => (tables[table] || [])
-      .filter(r => filters.every(([k, v]) => r[k] === v))
-      .filter(r => extra.every(fn => fn(r)));
+    const rows = () => {
+      const filtradas = (tables[table] || [])
+        .filter(r => filters.every(([k, v]) => r[k] === v))
+        .filter(r => extra.every(fn => fn(r)));
+      return rango ? filtradas.slice(rango[0], rango[1] + 1) : filtradas;
+    };
     const result = () => {
       if (op === "select") return { data: rows(), error: null, count: rows().length };
       writes.push({ table, op, payload, options, filters: [...filters] });
@@ -47,6 +51,7 @@ export function createFakeDb(tables: Record<string, Row[]> = {}) {
       lt:    (k: string, v: any) => { extra.push(r => r[k] < v); return q; },
       neq:   (k: string, v: unknown) => { extra.push(r => r[k] !== v); return q; },
       is: () => q, not: () => q, order: () => q, limit: () => q,
+      range: (from: number, to: number) => { rango = [from, to]; return q; },
       single: async () => { const r = result(); return { ...r, data: Array.isArray(r.data) ? r.data[0] ?? null : r.data }; },
       maybeSingle: async () => { const r = result(); return { ...r, data: Array.isArray(r.data) ? r.data[0] ?? null : r.data }; },
       then: (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(result()).then(ok, ko),

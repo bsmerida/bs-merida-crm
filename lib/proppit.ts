@@ -53,9 +53,16 @@ async function llamar(base: string, path: string, opciones: RequestInit = {}) {
   });
   if (res.status === 204) return null;
   const texto = await res.text();
-  const data = texto ? JSON.parse(texto) : null;
+  // Un 502/504 de un proxy intermedio puede traer HTML en vez de JSON — que
+  // no se pueda parsear no debe tapar el status real con un SyntaxError.
+  let data: any = null;
+  try {
+    data = texto ? JSON.parse(texto) : null;
+  } catch {
+    data = null;
+  }
   if (!res.ok) {
-    const error: any = new Error(data?.error || `Proppit respondió ${res.status}`);
+    const error: any = new Error(data?.error || `Proppit respondió ${res.status}: ${texto.slice(0, 300)}`);
     error.status = res.status;
     error.body = data;
     throw error;

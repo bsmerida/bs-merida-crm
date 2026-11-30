@@ -195,10 +195,13 @@ export function PropertyForm({ property }: Props) {
   const remove = async () => {
     if (!property || !confirm("¿Eliminar esta propiedad?")) return;
     setSubmitting(true);
-    const { data: borradas, error: err } = await supabase.from("properties").delete().eq("id", property.id).select("id");
+    // Por una ruta, no directo desde el navegador: si la propiedad tiene un
+    // anuncio activo en Proppit, primero hay que retirarlo con credenciales
+    // que son secretas de servidor.
+    const res = await fetch(`/api/properties/${property.id}`, { method: "DELETE" });
+    const data = await res.json().catch(() => ({}));
     setSubmitting(false);
-    if (err) setError(err.message);
-    else if (!borradas?.length) setError("No se eliminó: solo un administrador puede eliminar propiedades.");
+    if (!res.ok) setError(data.error || "No se pudo eliminar");
     else { router.push("/admin/propiedades"); router.refresh(); }
   };
 

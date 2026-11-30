@@ -29,7 +29,7 @@ export function ProppitSync({ configurado }: { configurado: boolean }) {
     setResultado(acumulado);
 
     try {
-      let desde = 0;
+      let desde: string | undefined;
       let loteActual = 0;
       while (true) {
         loteActual++;

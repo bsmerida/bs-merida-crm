@@ -34,8 +34,11 @@ const res = await fetch(`${BASE}/proppit/MX/publishers`, {
   headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
   body: JSON.stringify(datos),
 });
-const body = await res.json();
-if (!res.ok) throw new Error(`Proppit respondió ${res.status}: ${JSON.stringify(body)}`);
+const texto = await res.text();
+// Un error de un proxy intermedio puede traer HTML en vez de JSON.
+let body = null;
+try { body = texto ? JSON.parse(texto) : null; } catch { /* se usa el texto crudo abajo */ }
+if (!res.ok) throw new Error(`Proppit respondió ${res.status}: ${body ? JSON.stringify(body) : texto.slice(0, 300)}`);
 
 console.log("Publisher creado en Proppit:", body);
 console.log(`\nAhora avisa a soporte de Proppit: external ID = "${id}" + el correo/nombre de tu cuenta en Proppit, para que los vinculen.`);

@@ -34,13 +34,25 @@ async function amenidadesPorTipo(): Promise<Map<string, Set<string>>> {
 // esperando el límite de envíos por minuto de Proppit, que no aplica aquí.
 const dormir = (ms: number) => (process.env.VITEST ? Promise.resolve() : new Promise(r => setTimeout(r, ms)));
 
+// properties puede pasar de 1000 filas: Supabase trunca sin avisar si no se
+// pagina (ver CLAUDE.md). Sin esto, propiedades fuera de la primera página
+// nunca se revisan — ni para publicar ni para retirar de Proppit.
+async function leerPropiedades(db: SupabaseClient) {
+  const filas: any[] = [];
+  for (let desde = 0; ; desde += 1000) {
+    const { data, error } = await db.from("properties").select(COLUMNS).order("id").range(desde, desde + 999);
+    if (error) throw new Error(error.message);
+    filas.push(...(data || []));
+    if (!data || data.length < 1000) return filas;
+  }
+}
+
 export async function sincronizarProppit(db: SupabaseClient) {
-  // Trae todo y filtra en JS (son cientos de filas, no miles): candidatas a
-  // publicarse + las que ya estaban en Proppit y hay que revisar si retirar.
-  const { data: todas, error } = await db.from("properties").select(COLUMNS);
-  if (error) throw new Error(error.message);
-  const props = (todas || []).filter((p: any) => p.publicar_proppit || p.proppit_listing_id);
-  const mapaAmenidades = await amenidadesPorTipo();
+  // Candidatas a publicarse + las que ya estaban en Proppit y hay que revisar si retirar.
+  const todas = await leerPropiedades(db);
+  const props = todas.filter((p: any) => p.publicar_proppit || p.proppit_listing_id);
+  // Sin candidatas, ni vale la pena pedir el catálogo de amenidades.
+  const mapaAmenidades = props.length ? await amenidadesPorTipo() : new Map<string, Set<string>>();
 
   const resultado = {
     creados: 0, actualizados: 0, eliminados: 0,
@@ -48,28 +60,36 @@ export async function sincronizarProppit(db: SupabaseClient) {
     errores: [] as { id: string; mensaje: string }[],
   };
 
-  for (const p of (props || []) as any[]) {
+  for (const p of props as any[]) {
     const activa = p.publicar_proppit && p.is_published && !["Vendida", "Rentada", "Pausada"].includes(p.status);
+    // Solo se frena cuando sí se llamó a la API de Proppit (crear/actualizar/
+    // borrar), sea que haya salido bien o mal — si no, el retardo no cuenta
+    // para el límite de escrituras/minuto y solo hace lenta la corrida.
+    let llamoApi = false;
     try {
       if (!activa) {
         if (p.proppit_listing_id) {
+          llamoApi = true;
           await eliminarListing(p.proppit_listing_id);
           await db.from("properties").update({ proppit_listing_id: null, proppit_synced_at: new Date().toISOString() }).eq("id", p.id);
           resultado.eliminados++;
-          await dormir(RETARDO_MS);
         }
         continue;
       }
 
       const motivo = propiedadIncompleta(p);
       if (motivo) {
-        resultado.omitidos.push({ id: p.id, motivo });
+        // Si ya estaba publicada en Proppit, que quede claro que ese anuncio
+        // sigue vivo con datos viejos: esta propiedad no se vuelve a tocar
+        // (ni se actualiza ni se retira) hasta que se complete de nuevo.
+        resultado.omitidos.push({ id: p.id, motivo: p.proppit_listing_id ? `${motivo} (sigue publicada en Proppit con datos viejos)` : motivo });
         continue;
       }
 
       const fotos = [...(p.images || [])].sort((a: any, b: any) => (b.is_cover ? 1 : 0) - (a.is_cover ? 1 : 0) || a.position - b.position);
       const ad = propiedadAAd(p, fotos, mapaAmenidades.get(TIPOS_PROPPIT[p.type]));
 
+      llamoApi = true;
       if (p.proppit_listing_id) {
         await actualizarListing(p.proppit_listing_id, ad);
         await db.from("properties").update({ proppit_synced_at: new Date().toISOString() }).eq("id", p.id);
@@ -79,9 +99,10 @@ export async function sincronizarProppit(db: SupabaseClient) {
         await db.from("properties").update({ proppit_listing_id: creado.id, proppit_synced_at: new Date().toISOString() }).eq("id", p.id);
         resultado.creados++;
       }
-      await dormir(RETARDO_MS);
     } catch (e: any) {
       resultado.errores.push({ id: p.id, mensaje: e.body?.error || e.message });
+    } finally {
+      if (llamoApi) await dormir(RETARDO_MS);
     }
   }
 

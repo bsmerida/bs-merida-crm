@@ -81,6 +81,29 @@ describe("sincronizarProppit", () => {
     expect(crearListing).not.toHaveBeenCalled();
   });
 
+  it("si la que se volvió incompleta ya estaba publicada, avisa que sigue viva con datos viejos", async () => {
+    propiedadIncompleta.mockReturnValue("sin precio");
+    const db = createFakeDb({ properties: [prop({ proppit_listing_id: "ya-existe" })] });
+    const { sincronizarProppit } = await import("@/lib/proppit-sync");
+
+    const res = await sincronizarProppit(db as any);
+
+    expect(res.omitidos).toEqual([{ id: "p1", motivo: "sin precio (sigue publicada en Proppit con datos viejos)" }]);
+    expect(actualizarListing).not.toHaveBeenCalled();
+    expect(eliminarListing).not.toHaveBeenCalled();
+  });
+
+  it("pagina más de 1000 propiedades en vez de truncar en la primera página", async () => {
+    crearListing.mockResolvedValue({ id: "ok" });
+    const muchas = Array.from({ length: 1200 }, (_, i) => prop({ id: `p${i}` }));
+    const db = createFakeDb({ properties: muchas });
+    const { sincronizarProppit } = await import("@/lib/proppit-sync");
+
+    const res = await sincronizarProppit(db as any);
+
+    expect(res.creados).toBe(1200);
+  });
+
   it("un error en una propiedad no detiene a las demás", async () => {
     crearListing
       .mockRejectedValueOnce(Object.assign(new Error("falló"), { body: { error: "Could not geolocate ad" } }))

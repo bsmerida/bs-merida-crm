@@ -47,7 +47,18 @@ async function leerPropiedades(db: SupabaseClient) {
   }
 }
 
-export async function sincronizarProppit(db: SupabaseClient) {
+// Con RETARDO_MS entre cada llamada, una corrida de ~270 propiedades ya
+// toca el límite de 300s de Vercel. En vez de rediseñar esto como una cola
+// en segundo plano, se parte en lotes con presupuesto de tiempo: cuando se
+// acaba, se corta a media lista y avisa en `siguiente` desde dónde seguir.
+// Quien llama (la ruta/el botón) repite la llamada con ese `desde` hasta que
+// `siguiente` sale null — igual que "siguiente página" de una API paginada.
+type Opciones = { desde?: number; presupuestoMs?: number };
+
+export async function sincronizarProppit(db: SupabaseClient, opciones: Opciones = {}) {
+  const { desde = 0, presupuestoMs = 250_000 } = opciones;
+  const empezo = Date.now();
+
   // Candidatas a publicarse + las que ya estaban en Proppit y hay que revisar si retirar.
   const todas = await leerPropiedades(db);
   const props = todas.filter((p: any) => p.publicar_proppit || p.proppit_listing_id);
@@ -58,9 +69,15 @@ export async function sincronizarProppit(db: SupabaseClient) {
     creados: 0, actualizados: 0, eliminados: 0,
     omitidos: [] as { id: string; motivo: string }[],
     errores: [] as { id: string; mensaje: string }[],
+    siguiente: null as number | null,
   };
 
-  for (const p of props as any[]) {
+  for (let i = desde; i < props.length; i++) {
+    if (Date.now() - empezo > presupuestoMs) {
+      resultado.siguiente = i;
+      break;
+    }
+    const p = props[i] as any;
     const activa = p.publicar_proppit && p.is_published && !["Vendida", "Rentada", "Pausada"].includes(p.status);
     // Solo se frena cuando sí se llamó a la API de Proppit (crear/actualizar/
     // borrar), sea que haya salido bien o mal — si no, el retardo no cuenta

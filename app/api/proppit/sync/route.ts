@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-export async function POST(_req: NextRequest) {
+export async function POST(req: NextRequest) {
   const { error: authError } = await requireAuth({ admin: true });
   if (authError) return authError;
 
@@ -17,9 +17,14 @@ export async function POST(_req: NextRequest) {
     }, { status: 500 });
   }
 
+  // Si el inventario marcado para Proppit no alcanza a procesarse en una
+  // sola llamada (límite de 300s de Vercel), `siguiente` dice desde dónde
+  // seguir: quien llama repite el POST con ese `desde` hasta que sale null.
+  const { desde } = await req.json().catch(() => ({ desde: 0 }));
+
   const supabase = createClient();
   try {
-    return NextResponse.json(await sincronizarProppit(supabase));
+    return NextResponse.json(await sincronizarProppit(supabase, { desde }));
   } catch (e: any) {
     console.error("[proppit/sync]", e.message);
     return NextResponse.json({ error: "Error al sincronizar con Proppit. Revisa las credenciales y vuelve a intentar." }, { status: 502 });

@@ -141,6 +141,31 @@ describe("sincronizarProppit", () => {
     expect(propiedadAAd.mock.calls[0][2]).toBeUndefined();
   });
 
+  it("corta el lote cuando se acaba el presupuesto de tiempo y dice desde dónde seguir", async () => {
+    crearListing.mockResolvedValue({ id: "ok" });
+    const db = createFakeDb({ properties: [prop({ id: "p1" }), prop({ id: "p2" })] });
+    const { sincronizarProppit } = await import("@/lib/proppit-sync");
+
+    const res = await sincronizarProppit(db as any, { presupuestoMs: -1 });
+
+    expect(res.siguiente).toBe(0);
+    expect(res.creados).toBe(0);
+    expect(crearListing).not.toHaveBeenCalled();
+  });
+
+  it("desde retoma en el índice indicado, sin repetir lo ya procesado", async () => {
+    crearListing.mockResolvedValue({ id: "ok" });
+    const db = createFakeDb({ properties: [prop({ id: "p1" }), prop({ id: "p2" })] });
+    const { sincronizarProppit } = await import("@/lib/proppit-sync");
+
+    const res = await sincronizarProppit(db as any, { desde: 1 });
+
+    expect(res.creados).toBe(1);
+    expect(crearListing).toHaveBeenCalledTimes(1);
+    expect(crearListing).toHaveBeenCalledWith({ referenceId: "p2" });
+    expect(res.siguiente).toBeNull();
+  });
+
   it("no toca propiedades que nunca se marcaron para Proppit", async () => {
     const db = createFakeDb({ properties: [prop({ publicar_proppit: false, proppit_listing_id: null })] });
     const { sincronizarProppit } = await import("@/lib/proppit-sync");

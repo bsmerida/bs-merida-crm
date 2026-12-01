@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/server";
 import { countByProperty } from "@/lib/stats";
+import { meridaParts } from "@/lib/time";
 import { PropertiesStatsClient } from "@/components/PropertiesStatsClient";
 import Link from "next/link";
 
@@ -34,14 +35,15 @@ export default async function PropiedadesEstadisticasPage() {
     inquiries_count: inquiriesBy.get(p.id) || 0,
   }));
 
-  // Vistas por día últimos 30 días
+  // Vistas por día últimos 30 días, en días de Mérida (no UTC: el servidor
+  // corre en UTC y una vista de las 7pm en Mérida ya es "mañana" en UTC).
   const viewsByDay: Record<string, number> = {};
   for (let i = 29; i >= 0; i--) {
     const d = new Date(now); d.setDate(d.getDate() - i);
-    viewsByDay[d.toISOString().slice(0, 10)] = 0;
+    viewsByDay[meridaParts(d).ymd] = 0;
   }
   for (const v of recentViews || []) {
-    const key = new Date(v.viewed_at).toISOString().slice(0, 10);
+    const key = meridaParts(new Date(v.viewed_at)).ymd;
     if (viewsByDay[key] !== undefined) viewsByDay[key]++;
   }
 

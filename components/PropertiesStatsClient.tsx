@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { fmtMXN } from "@/lib/utils";
+import { fechaYmdCorta } from "@/lib/time";
 
 type Prop = {
   id: string; title: string; type: string; operation: string; status: string;
@@ -313,7 +314,7 @@ export function PropertiesStatsClient({ props, viewsTrend, totalViews, totalInqu
                   {viewsTrend.map((d, i) => (
                     <div key={d.date} className="flex-1 flex flex-col items-end group relative">
                       <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 bg-navy text-white text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap opacity-0 group-hover:opacity-100 transition pointer-events-none z-10">
-                        {new Date(d.date).toLocaleDateString("es-MX", { day: "numeric", month: "short" })}: {d.count}
+                        {fechaYmdCorta(d.date)}: {d.count}
                       </div>
                       <div className="w-full bg-gold hover:bg-navy-mid rounded-t-sm transition"
                         style={{ height: `${Math.max((d.count / maxTrend) * 100, d.count > 0 ? 4 : 1)}%` }} />
@@ -323,7 +324,7 @@ export function PropertiesStatsClient({ props, viewsTrend, totalViews, totalInqu
                 <div className="flex gap-[2px] mt-1">
                   {viewsTrend.map((d, i) => (
                     <div key={d.date} className="flex-1 text-center">
-                      {showLabel(i) && <span className="text-[9px] text-[#6b7385]">{new Date(d.date).toLocaleDateString("es-MX", { day: "numeric", month: "short" })}</span>}
+                      {showLabel(i) && <span className="text-[9px] text-[#6b7385]">{fechaYmdCorta(d.date)}</span>}
                     </div>
                   ))}
                 </div>

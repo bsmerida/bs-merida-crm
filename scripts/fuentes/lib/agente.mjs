@@ -106,6 +106,7 @@ export async function cargarContexto(db) {
 // ── Fotos: se copian al Storage del CRM (las carpetas del proveedor no se tocan) ──
 async function subirFoto(db, conector, fuente, archivo, cache) {
   if (cache.has(archivo.archivo_id)) return cache.get(archivo.archivo_id);
+  if (archivo.tamano != null && archivo.tamano > MAX_ORIGINAL) throw new Error("imagen no compatible (muy pesada)");
   const nombre = createHash("sha1").update(archivo.archivo_id).digest("hex").slice(0, 20);
   const ruta = `fuentes/${fuente.id}/${nombre}.jpg`;
   const original = await conector.descargar(archivo);
@@ -121,24 +122,22 @@ async function subirFoto(db, conector, fuente, archivo, cache) {
 
 // Subir una por una las fotos de un modelo agotaba las 5h del job de GitHub
 // Actions (cada foto implica bajar el original + procesarla con sharp + subir
-// al Storage). Con unas pocas en paralelo a la vez se mantiene el orden del
-// arreglo (importa para la posición en la ficha) pero se corre mucho más rápido.
+// al Storage). Van de a lotes de pocas en paralelo: mantiene el orden del
+// arreglo (importa para la posición en la ficha), se corre mucho más rápido,
+// y no manda tantas solicitudes a la vez como para chocar con el límite por
+// minuto de la API de Drive (ver plataformas.mjs).
 const CONCURRENCIA_FOTOS = 4;
 async function subirFotos(db, conector, fuente, archivos, cache, log) {
-  const resultados = new Array(archivos.length);
-  let siguiente = 0;
-  async function trabajador() {
-    while (siguiente < archivos.length) {
-      const i = siguiente++;
-      try {
-        resultados[i] = await subirFoto(db, conector, fuente, archivos[i], cache);
-      } catch (e) {
-        log(`  · foto omitida (${archivos[i].nombre}): ${mensaje(e)}`);
-      }
-    }
+  const resultados = [];
+  for (let desde = 0; desde < archivos.length; desde += CONCURRENCIA_FOTOS) {
+    const lote = archivos.slice(desde, desde + CONCURRENCIA_FOTOS);
+    const subidas = await Promise.all(lote.map(async (a) => {
+      try { return await subirFoto(db, conector, fuente, a, cache); }
+      catch (e) { log(`  · foto omitida (${a.nombre}): ${mensaje(e)}`); return null; }
+    }));
+    resultados.push(...subidas.filter(Boolean));
   }
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCIA_FOTOS, archivos.length) }, trabajador));
-  return resultados.filter(Boolean);
+  return resultados;
 }
 
 // Solo los documentos cuentan para decidir si se reprocesa un desarrollo:

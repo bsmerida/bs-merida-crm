@@ -174,20 +174,38 @@ export async function procesarFuentes(db, ia, { revisadas, ctx, maxDesarrollos, 
     }
   }
 
-  // Desarrollos con documentos nuevos o modificados (o que fallaron la vez pasada)
-  const trabajos = [];
+  // Desarrollos con documentos nuevos o modificados (o que fallaron la vez pasada),
+  // agrupados por fuente primero.
+  const pendientesPorFuente = [];
   for (const r of revisadas) {
     const { data: desarrollos } = await db.from("fuente_desarrollos").select("*")
       .eq("fuente_id", r.fuente.id).neq("estado", "Omitido").order("ruta");
+    const pendientes = [];
     for (const desarrollo of desarrollos || []) {
       const archivos = dentroDe(r.archivos, desarrollo.ruta);
       if (!archivos.length) continue;                    // la carpeta ya no existe: se conserva el historial
       const firma = firmaDocumentos(archivos);
       if (!forzar && desarrollo.firma === firma && desarrollo.estado !== "Error") continue;
-      if (trabajos.length >= maxDesarrollos) { log(`  · tope de ${maxDesarrollos} desarrollos por corrida; el resto sigue en la próxima`); break; }
-      trabajos.push({ ...r, desarrollo, archivos, firma, vinculos: ctx.vinculos(r.fuente.id) });
+      pendientes.push({ ...r, desarrollo, archivos, firma, vinculos: ctx.vinculos(r.fuente.id) });
+    }
+    if (pendientes.length) pendientesPorFuente.push(pendientes);
+  }
+
+  // Se reparten por turnos entre fuentes (una de cada una, y se repite) en vez
+  // de agotar el tope con la primera fuente de la lista: una sola fuente con
+  // muchos cambios ese día (p. ej. 600+ archivos modificados) no debe dejar
+  // sin ningún borrador a las demás 50+ fuentes de la corrida.
+  const trabajos = [];
+  for (let quedan = true; quedan && trabajos.length < maxDesarrollos; ) {
+    quedan = false;
+    for (const pendientes of pendientesPorFuente) {
+      if (!pendientes.length) continue;
+      quedan = true;
+      if (trabajos.length >= maxDesarrollos) break;
+      trabajos.push(pendientes.shift());
     }
   }
+  if (pendientesPorFuente.some(p => p.length)) log(`  · tope de ${maxDesarrollos} desarrollos por corrida; el resto sigue en la próxima`);
   if (!trabajos.length) { log("Sin desarrollos con documentos nuevos."); return resumen; }
   resumen.desarrollos = trabajos.length;
   const vivos = () => trabajos.filter(t => !t.error && !t.nota);

@@ -105,6 +105,23 @@ export async function GET(req: NextRequest) {
       });
       results.push(`seguimiento: ${userId} (${leads.length})`);
     }
+
+    // ── Fuentes del agente con error (una vez al día) ─────────────────────
+    // revisarFuente() deja la fuente en "Error" hasta la próxima corrida que
+    // le funcione; sin esto, solo se nota entrando a /admin/fuentes a mirar.
+    const { data: fuentesError } = await db.from("fuentes").select("id, proveedor, alcance").eq("estado", "Error");
+    if (fuentesError?.length) {
+      const { data: admins } = await db.from("profiles").select("id").eq("role", "admin").eq("active", true);
+      if (admins?.length) {
+        const nombres = fuentesError.map(f => `${f.proveedor}${f.alcance ? ` · ${f.alcance}` : ""}`);
+        await sendPush(admins.map(a => a.id), {
+          title: `⚠️ ${fuentesError.length} ${plural(fuentesError.length, "fuente")} con error`,
+          body:  `${nombres.slice(0, 5).join(", ")}${nombres.length > 5 ? ` y ${nombres.length - 5} más` : ""}`,
+          url:   "/admin/fuentes",
+        });
+        results.push(`fuentes-error: ${fuentesError.length}`);
+      }
+    }
   }
 
   // ── 6. Seguimiento de Sofía a leads que se enfriaron (cada corrida) ──────

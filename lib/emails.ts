@@ -3,8 +3,9 @@
 // Todo dato que viene del cliente o del asesor se escapa con esc(): sin esto,
 // un nombre como "<a href=...>" se convertía en un link real dentro del correo.
 import { escapeHtml as esc } from "@/lib/security";
+import { NEGOCIO } from "@/lib/negocio";
 
-const BASE = process.env.NEXT_PUBLIC_SITE_URL || "https://duclaud.mx";
+const BASE = NEGOCIO.website;
 
 const NAVY  = "#0D1B2A";
 const GOLD  = "#C4956A";
@@ -44,7 +45,7 @@ function baseTemplate(content: string) {
           <td style="padding:24px 40px;text-align:center;">
             <p style="margin:0;font-size:11px;color:#999;font-family:sans-serif;">
               D.UCLAUD Bienes Raíces · Mérida, Yucatán · México<br/>
-              <a href="${BASE}" style="color:${GOLD};text-decoration:none;">duclaud.mx</a>
+              <a href="${BASE}" style="color:${GOLD};text-decoration:none;">${NEGOCIO.domain}</a>
             </p>
           </td>
         </tr>
@@ -244,7 +245,7 @@ export async function sendEmail({
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from:    process.env.RESEND_FROM_EMAIL || "citas@duclaud.mx",
+      from:    process.env.RESEND_FROM_EMAIL || `citas@${NEGOCIO.domain}`,
       to:      [to],
       subject,
       html,

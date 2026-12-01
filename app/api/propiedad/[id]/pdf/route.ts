@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { renderToStream } from "@react-pdf/renderer";
 import { createClient } from "@/lib/supabase/server";
 import { PUBLIC_PROPERTY_DETAIL_COLUMNS } from "@/lib/public-property";
+import { NEGOCIO } from "@/lib/negocio";
 import { PropertyPDF } from "@/components/PropertyPDF";
 import React from "react";
 
@@ -55,11 +56,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     : null;
 
   const biz = isAsesor ? { name: "", phone: "", email: "", whatsapp: "", web: "" } : {
-    name:      process.env.NEXT_PUBLIC_BUSINESS_NAME     || "Duclaud Consultoría Inmobiliaria",
-    phone:     process.env.NEXT_PUBLIC_BUSINESS_PHONE    || "999 303 4815",
-    email:     process.env.NEXT_PUBLIC_BUSINESS_EMAIL    || "contacto@duclaud.mx",
-    whatsapp:  process.env.NEXT_PUBLIC_BUSINESS_WHATSAPP || "529997466272",
-    web:       "duclaud.mx",
+    name: NEGOCIO.name, phone: NEGOCIO.phone, email: NEGOCIO.email, whatsapp: NEGOCIO.whatsapp, web: NEGOCIO.domain,
   };
 
   const element: any = React.createElement(PropertyPDF as any, {

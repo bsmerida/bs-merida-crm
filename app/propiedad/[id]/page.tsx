@@ -13,6 +13,7 @@ import { PropertyViewTracker } from "@/components/PropertyViewTracker";
 import { PropertyCardV3 } from "@/components/PropertyCardV3";
 import { FavoritoButton } from "@/components/FavoritoButton";
 import type { Property, PropertyImage, Profile } from "@/lib/supabase/types";
+import { NEGOCIO } from "@/lib/negocio";
 
 const fmt = (n: number, cur = "MXN") =>
   new Intl.NumberFormat(cur === "USD" ? "en-US" : "es-MX", {
@@ -43,7 +44,7 @@ export default async function PropiedadDetailPage({ params }: { params: { id: st
   const lat      = (property as any).lat;
   const lng      = (property as any).lng;
 
-  const baseUrl  = process.env.NEXT_PUBLIC_SITE_URL || "https://duclaud.mx";
+  const baseUrl  = NEGOCIO.website;
   const propUrl  = `${baseUrl}/propiedad/${property.id}`;
   const wa       = process.env.NEXT_PUBLIC_BUSINESS_WHATSAPP || "529997466272";
   const waMsg    = `Hola, me interesa esta propiedad:\n\n*${property.title}*\n${propUrl}\n\n¿Me pueden dar más información?`;

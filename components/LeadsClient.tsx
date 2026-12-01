@@ -3,7 +3,7 @@ import { useState, useMemo } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { fmtMXN } from "@/lib/utils";
-import { fechaYmdCorta } from "@/lib/time";
+import { fechaYmdCorta, fechaDeCampo } from "@/lib/time";
 import { media as mediaDe, mediana as medianaDe, modaPorRango } from "@/lib/stats-descriptivas";
 import { LeadsKanban } from "@/components/LeadsKanban";
 
@@ -143,7 +143,7 @@ const fechaCorta = (s: string) => new Date(s).toLocaleDateString("es-MX", { day:
 // new Date("YYYY-MM-DD") solo para mostrar el día (se recorre un día en
 // Mérida); aquí sí es seguro porque solo se compara contra rangos de mes
 // completos, no se muestra la hora exacta.
-const fechaLlegada = (l: any): Date => new Date(l.lead_date || l.created_at);
+const fechaLlegada = (l: any): Date => fechaDeCampo(l.lead_date || l.created_at);
 
 // Media y mediana de presupuesto por periodo (dos líneas, misma escala — nunca
 // doble eje). La moda (rango más repetido) es categórica, no un valor en la

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { fmtMXN } from "@/lib/utils";
+import { meridaParts, addDaysYmd } from "@/lib/time";
 import { LeadEditor } from "@/components/LeadEditor";
 import { LeadTablero } from "@/components/LeadTablero";
 
@@ -27,8 +28,8 @@ function fechaActividad(iso: string) {
 }
 
 function fechaTarea(ymd: string) {
-  const hoy = new Date().toISOString().slice(0, 10);
-  const manana = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  const hoy = meridaParts(new Date()).ymd;
+  const manana = addDaysYmd(hoy, 1);
   if (ymd === hoy) return "Hoy";
   if (ymd === manana) return "Mañana";
   return new Date(ymd + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "short" });

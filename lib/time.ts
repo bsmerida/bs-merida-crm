@@ -49,3 +49,11 @@ export function fechaYmdLarga(ymd: string): string {
 export function fechaYmdCorta(ymd: string): string {
   return new Date(`${ymd}T12:00:00Z`).toLocaleDateString("es-MX", { day: "numeric", month: "short" });
 }
+
+// Un Date usable para comparar/agrupar (ej. en qué mes cae), a partir de un
+// campo que puede venir como YYYY-MM-DD sin hora (ej. leads.lead_date) o como
+// timestamptz completo (ej. created_at). Mismo motivo que fechaYmdLarga: un
+// new Date(ymd) directo cae al día anterior en Mérida.
+export function fechaDeCampo(v: string): Date {
+  return new Date(v.includes("T") ? v : `${v}T12:00:00Z`);
+}

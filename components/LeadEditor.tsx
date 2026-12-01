@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { ESTADOS_LEAD } from "@/lib/utils";
-import { fechaYmdLarga } from "@/lib/time";
+import { fechaYmdLarga, meridaParts } from "@/lib/time";
 import { Select } from "@/components/Select";
 
 const TIPOS_ACTIVIDAD = ["llamada", "whatsapp", "email", "visita", "nota"];
@@ -35,7 +35,7 @@ export function LeadEditor({
   const router = useRouter();
   const supabase = createClient();
 
-  const hoyYmd = new Date().toISOString().slice(0, 10);
+  const hoyYmd = meridaParts(new Date()).ymd;
   const [form, setForm] = useState({
     name:         lead.name || "",
     phone:        lead.phone || "",

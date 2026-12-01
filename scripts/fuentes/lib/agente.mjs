@@ -119,6 +119,28 @@ async function subirFoto(db, conector, fuente, archivo, cache) {
   return foto;
 }
 
+// Subir una por una las fotos de un modelo agotaba las 5h del job de GitHub
+// Actions (cada foto implica bajar el original + procesarla con sharp + subir
+// al Storage). Con unas pocas en paralelo a la vez se mantiene el orden del
+// arreglo (importa para la posición en la ficha) pero se corre mucho más rápido.
+const CONCURRENCIA_FOTOS = 4;
+async function subirFotos(db, conector, fuente, archivos, cache, log) {
+  const resultados = new Array(archivos.length);
+  let siguiente = 0;
+  async function trabajador() {
+    while (siguiente < archivos.length) {
+      const i = siguiente++;
+      try {
+        resultados[i] = await subirFoto(db, conector, fuente, archivos[i], cache);
+      } catch (e) {
+        log(`  · foto omitida (${archivos[i].nombre}): ${mensaje(e)}`);
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCIA_FOTOS, archivos.length) }, trabajador));
+  return resultados.filter(Boolean);
+}
+
 // Solo los documentos cuentan para decidir si se reprocesa un desarrollo:
 // si el proveedor solo sube fotos o videos, no se vuelve a pagar la lectura.
 export const firmaDocumentos = (archivos) =>
@@ -325,10 +347,7 @@ async function guardarBorradores(db, t, ctx, cacheFotos, costoTrabajo, log) {
 
     const cambios = prop ? cambiosPropuestos(prop, datos) : null;
 
-    const fotos = [];
-    for (const a of t.fotosModelo[i]) {
-      try { fotos.push(await subirFoto(db, t.conector, t.fuente, a, cacheFotos)); } catch (e) { log(`  · foto omitida (${a.nombre}): ${mensaje(e)}`); }
-    }
+    const fotos = await subirFotos(db, t.conector, t.fuente, t.fotosModelo[i], cacheFotos, log);
     if (prop && !Object.keys(cambios).length && !fotos.length) continue; // la propiedad ya está al día
 
     // "Nueva" no tiene propiedad con la que comparar; sin esto, si ya se

@@ -178,10 +178,16 @@ export async function procesarFuentes(db, ia, { revisadas, ctx, maxDesarrollos, 
   // agrupados por fuente primero.
   const pendientesPorFuente = [];
   for (const r of revisadas) {
-    const { data: desarrollos } = await db.from("fuente_desarrollos").select("*")
-      .eq("fuente_id", r.fuente.id).neq("estado", "Omitido").order("ruta");
+    let desarrollos;
+    try {
+      desarrollos = await leerTodo(() => db.from("fuente_desarrollos").select("*")
+        .eq("fuente_id", r.fuente.id).neq("estado", "Omitido").order("ruta"));
+    } catch (e) {
+      resumen.errores.push(`${r.fuente.id}: no se pudieron leer sus desarrollos (${mensaje(e)})`);
+      continue;
+    }
     const pendientes = [];
-    for (const desarrollo of desarrollos || []) {
+    for (const desarrollo of desarrollos) {
       const archivos = dentroDe(r.archivos, desarrollo.ruta);
       if (!archivos.length) continue;                    // la carpeta ya no existe: se conserva el historial
       const firma = firmaDocumentos(archivos);

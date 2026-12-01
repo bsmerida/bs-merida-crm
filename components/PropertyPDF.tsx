@@ -281,7 +281,7 @@ export function PropertyPDF({ property: p, images, agent, biz, hideHeader, mapIm
             { l: "Teléfono",  v: biz.phone },
             { l: "WhatsApp",  v: biz.whatsapp },
             { l: "Correo",    v: biz.email },
-            { l: "Web",       v: biz.web || "duclaud.mx" },
+            { l: "Web",       v: biz.web || "duclaud.com.mx" },
           ].filter(c => c.v).map(c => (
             <View key={c.l} style={s.contactRow}>
               <Text style={s.contactLbl}>{c.l}</Text>
@@ -299,7 +299,7 @@ export function PropertyPDF({ property: p, images, agent, biz, hideHeader, mapIm
           <SectionTitle>Aviso importante</SectionTitle>
           <View style={s.disclaimer}>
             <Text style={s.bodyText}>
-              Las imágenes son ilustrativas y pueden variar sin previo aviso. Todos los precios están sujetos a cambio y disponibilidad. La responsabilidad de garantías recae en propietarios y/o constructoras. El precio total se determinará conforme a crédito y gastos notariales según la NOM-247-SE-2021. Los gastos administrativos, avalúos e impuestos se cubren según corresponda a cada parte. Consulte términos, condiciones y aviso de privacidad en duclaud.mx.
+              Las imágenes son ilustrativas y pueden variar sin previo aviso. Todos los precios están sujetos a cambio y disponibilidad. La responsabilidad de garantías recae en propietarios y/o constructoras. El precio total se determinará conforme a crédito y gastos notariales según la NOM-247-SE-2021. Los gastos administrativos, avalúos e impuestos se cubren según corresponda a cada parte. Consulte términos, condiciones y aviso de privacidad en duclaud.com.mx.
             </Text>
           </View>
 

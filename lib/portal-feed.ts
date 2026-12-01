@@ -4,17 +4,12 @@
 // salvo la columna publicar_<portal>), sin escapar el XML y con select("*").
 import { createClient } from "@/lib/supabase/server";
 import { buildListingsXml, type FeedProvider } from "@/lib/feed";
+import { NEGOCIO } from "@/lib/negocio";
 
 // Solo columnas públicas: nunca owner_name/owner_email/owner_phone
 const FEED_COLUMNS = "id, title, description, type, operation, price, currency, address, zone, city, state, bedrooms, bathrooms, m2_construction, m2_land, parking, amenities, updated_at, images:property_images(url, is_cover, position)";
 
-export const FEED_PROVIDER: FeedProvider = {
-  name:    "Duclaud Bienes Raíces",
-  website: "https://www.duclaud.com.mx",
-  email:   process.env.NEXT_PUBLIC_BUSINESS_EMAIL || "contacto@duclaud.com.mx",
-  phone:   process.env.NEXT_PUBLIC_BUSINESS_PHONE || "999 746 6272",
-  phone2:  "8140101300",
-};
+export const FEED_PROVIDER: FeedProvider = NEGOCIO;
 
 // portalFlag: columna booleana que indica si la propiedad se publica en ese portal
 // (p. ej. "publicar_proppit"). Sin flag: todas las publicadas.

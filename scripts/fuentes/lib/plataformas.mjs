@@ -34,11 +34,15 @@ const EXT_MIME = {
 };
 export const mimePorNombre = (nombre) => EXT_MIME[String(nombre).split(".").pop()?.toLowerCase()] || "application/octet-stream";
 
+// El jitter evita que varias fotos que se están subiendo en paralelo (ver
+// subirFotos en agente.mjs), si todas chocan con el mismo límite por minuto,
+// reintenten exactamente al mismo tiempo y vuelvan a chocar juntas.
 async function conReintentos(fn, { intentos = 3, baseMs = 1000 } = {}) {
   for (let i = 1; ; i++) {
     try { return await fn(); } catch (e) {
       if (i >= intentos || e.noReintentar) throw e;
-      await new Promise(r => setTimeout(r, baseMs * 2 ** i));
+      const espera = baseMs * 2 ** i * (0.5 + Math.random());
+      await new Promise(r => setTimeout(r, espera));
     }
   }
 }
